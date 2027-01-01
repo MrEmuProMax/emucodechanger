@@ -521,6 +521,7 @@
     const diffBadge = document.getElementById('diffBadge');
 
     let currentFileName = '';
+    let currentChanges = null;
     const undoStack = [];
     const redoStack = [];
     let inputTimer = null;
@@ -751,7 +752,7 @@
         }
       }
 
-      undoStack.push(codeEditor.value);
+      undoStack.push({ code: codeEditor.value, changes: currentChanges });
       redoStack.length = 0;
       updateHistoryButtons();
 
@@ -781,6 +782,7 @@
       codeEditor.scrollTop = prevScroll;
       gutter.scrollTop = prevScroll;
 
+      currentChanges = changes;
       renderDiff(changes);
       cmdInput.value = '';
       updateCmdClearBtn();
@@ -811,12 +813,14 @@
       const reader = new FileReader();
       reader.onload = (e) => {
         if (codeEditor.value !== '') {
-          undoStack.push(codeEditor.value);
+          undoStack.push({ code: codeEditor.value, changes: currentChanges });
           redoStack.length = 0;
           updateHistoryButtons();
         }
         codeEditor.value = normalizeNL(String(e.target.result || ''));
         setFileName(file.name);
+        currentChanges = null;
+        resetDiff();
         updateGutter();
         showStatus(`已載入「${file.name}」，現在可直接貼上指令。`, 'ok');
       };
@@ -924,8 +928,15 @@
     // 復原 / 重做
     btnUndo.addEventListener('click', () => {
       if (undoStack.length === 0) return;
-      redoStack.push(codeEditor.value);
-      codeEditor.value = undoStack.pop();
+      redoStack.push({ code: codeEditor.value, changes: currentChanges });
+      const prev = undoStack.pop();
+      codeEditor.value = prev.code;
+      currentChanges = prev.changes;
+      if (currentChanges && currentChanges.length > 0) {
+        renderDiff(currentChanges);
+      } else {
+        resetDiff();
+      }
       updateGutter();
       updateHistoryButtons();
       showStatus('已復原至上一步。', 'ok');
@@ -933,8 +944,15 @@
 
     btnRedo.addEventListener('click', () => {
       if (redoStack.length === 0) return;
-      undoStack.push(codeEditor.value);
-      codeEditor.value = redoStack.pop();
+      undoStack.push({ code: codeEditor.value, changes: currentChanges });
+      const next = redoStack.pop();
+      codeEditor.value = next.code;
+      currentChanges = next.changes;
+      if (currentChanges && currentChanges.length > 0) {
+        renderDiff(currentChanges);
+      } else {
+        resetDiff();
+      }
       updateGutter();
       updateHistoryButtons();
       showStatus('已重做修改。', 'ok');
@@ -953,12 +971,14 @@
     // 清空程式碼
     document.getElementById('btnClearCode').addEventListener('click', () => {
       if (codeEditor.value) {
-        undoStack.push(codeEditor.value);
+        undoStack.push({ code: codeEditor.value, changes: currentChanges });
         redoStack.length = 0;
         updateHistoryButtons();
       }
       codeEditor.value = '';
       setFileName('');
+      currentChanges = null;
+      resetDiff();
       updateGutter();
     });
 
@@ -970,6 +990,7 @@
       setFileName('');
       undoStack.length = 0;
       redoStack.length = 0;
+      currentChanges = null;
       updateHistoryButtons();
       updateCmdClearBtn();
       updateGutter();
@@ -980,10 +1001,11 @@
     // 範例：示範取代與空 +++++ 刪除
     document.getElementById('btnLoadSample').addEventListener('click', () => {
       if (codeEditor.value) {
-        undoStack.push(codeEditor.value);
+        undoStack.push({ code: codeEditor.value, changes: currentChanges });
         redoStack.length = 0;
         updateHistoryButtons();
       }
+      currentChanges = null;
       codeEditor.value = [
         '<!DOCTYPE html>',
         '<html lang="zh-Hant">',

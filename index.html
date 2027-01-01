@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML 程式取代器</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --panel: #ffffff;
+      --panel-header: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --gutter-bg: #f1f5f9;
+      --gutter-text: #94a3b8;
+      --ok-bg: #f0fdf4;
+      --ok-border: #bbf7d0;
+      --ok-text: #15803d;
+      --err-bg: #fef2f2;
+      --err-border: #fecaca;
+      --err-text: #b91c1c;
+      --del-bg: #fee2e2;
+      --del-text: #991b1b;
+      --add-bg: #dcfce7;
+      --add-text: #166534;
+      --mono: "JetBrains Mono", "Fira Code", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 14px 18px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .title-wrap {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 0.74rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: #e2e8f0;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge.file-badge {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
+      color: var(--text);
+      padding: 5px 11px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      white-space: nowrap;
+    }
+
+    button:hover:not(:disabled) {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    button.btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    button.btn-guide {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1d4ed8;
+    }
+
+    button.btn-guide:hover:not(:disabled) {
+      background: #dbeafe;
+      border-color: #93c5fd;
+    }
+
+    /* 單行指令列 */
+    .cmd-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: 9px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .cmd-bar:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+
+    .cmd-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      padding-left: 2px;
+    }
+
+    .cmd-input {
+      flex: 1;
+      height: 28px;
+      min-height: 28px;
+      max-height: 28px;
+      margin: 0;
+      padding: 4px 8px;
+      border: 0;
+      outline: none;
+      resize: none;
+      background: #f8fafc;
+      border-radius: 5px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 20px;
+      white-space: pre;
+      overflow: hidden;
+    }
+
+    .cmd-input::placeholder {
+      color: #94a3b8;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-size: 0.82rem;
+    }
+
+    .cmd-clear {
+      display: none;
+      padding: 2px 8px;
+      font-size: 0.78rem;
+      line-height: 1.4;
+      border-color: var(--border);
+      color: var(--muted);
+    }
+
+    .cmd-clear.show {
+      display: inline-block;
+    }
+
+    /* 狀態列 */
+    .status {
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 0.83rem;
+      display: none;
+      border: 1px solid transparent;
+    }
+
+    .status.show {
+      display: block;
+    }
+
+    .status.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-text);
+    }
+
+    .status.err {
+      background: var(--err-bg);
+      border-color: var(--err-border);
+      color: var(--err-text);
+    }
+
+    /* 主工作區 */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.9fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 150px);
+      min-height: 480px;
+    }
+
+    @media (max-width: 960px) {
+      .panel {
+        height: 420px;
+        min-height: 300px;
+      }
+    }
+
+    .panel.drag-over {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--panel-header);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-weight: 600;
+      font-size: 0.88rem;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .editor-wrap {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      background: #ffffff;
+    }
+
+    .line-numbers {
+      min-width: 48px;
+      padding: 12px 8px 12px 6px;
+      margin: 0;
+      background: var(--gutter-bg);
+      color: var(--gutter-text);
+      border-right: 1px solid var(--border);
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 20px;
+      overflow: hidden;
+      user-select: none;
+      white-space: pre;
+      flex-shrink: 0;
+    }
+
+    .code-textarea {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 12px;
+      border: 0;
+      outline: none;
+      resize: none;
+      background: #ffffff;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 13px;
+      line-height: 20px;
+      white-space: pre;
+      overflow: auto;
+      tab-size: 2;
+    }
+
+    .code-textarea::placeholder {
+      color: #94a3b8;
+    }
+
+    .diff-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      background: #ffffff;
+    }
+
+    .diff-placeholder {
+      color: var(--muted);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-size: 0.83rem;
+      padding: 4px 2px;
+    }
+
+    .diff-block {
+      margin-bottom: 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .diff-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .diff-head {
+      padding: 4px 10px;
+      background: #f8fafc;
+      color: #1e40af;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .diff-head.is-delete {
+      background: #fef2f2;
+      color: #b91c1c;
+    }
+
+    .diff-line {
+      padding: 1px 10px;
+      white-space: pre;
+    }
+
+    .diff-del {
+      background: var(--del-bg);
+      color: var(--del-text);
+    }
+
+    .diff-add {
+      background: var(--add-bg);
+      color: var(--add-text);
+    }
+
+    .diff-empty {
+      padding: 4px 10px;
+      color: var(--muted);
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-wrap">
+        <h1>HTML 程式取代器</h1>
+        <span class="badge file-badge" id="fileNameBadge" style="display:none;"></span>
+      </div>
+      <div class="btn-group">
+        <button id="btnCopyGuide" class="btn-guide">複製使用說明</button>
+        <input type="file" id="fileInput" accept=".html,.htm,.txt" hidden />
+        <button id="btnLoadHtml">載入 HTML</button>
+        <button id="btnDownloadHtml" class="btn-primary">下載 HTML</button>
+        <button id="btnCopy">複製</button>
+        <button id="btnLoadSample">範例</button>
+        <button id="btnClearAll">全部清空</button>
+      </div>
+    </header>
+
+    <!-- 單行指令列 -->
+    <div class="cmd-bar">
+      <span class="cmd-label">指令</span>
+      <textarea
+        id="cmdInput"
+        class="cmd-input"
+        rows="1"
+        spellcheck="false"
+        placeholder="貼上後自動執行｜x-x / +++++ / 新程式 / +++++（兩個 +++++ 中間留空即刪除，支援多組）"
+      ></textarea>
+      <button id="btnClearCmd" class="cmd-clear" title="清空指令">清空</button>
+      <span class="badge">自動執行</span>
+    </div>
+
+    <div id="statusMsg" class="status"></div>
+
+    <!-- 主工作區 -->
+    <div class="workspace">
+      <section class="panel" id="editorPanel">
+        <div class="panel-header">
+          <div class="panel-title">
+            程式碼
+            <span class="badge" id="lineCount">0 行</span>
+          </div>
+          <div class="btn-group">
+            <button id="btnUndo" disabled>復原</button>
+            <button id="btnRedo" disabled>重做</button>
+            <button id="btnClearCode">清空</button>
+          </div>
+        </div>
+        <div class="editor-wrap">
+          <pre class="line-numbers" id="gutter">1</pre>
+          <textarea
+            id="codeEditor"
+            class="code-textarea"
+            spellcheck="false"
+            placeholder="點上方「載入 HTML」、拖曳 .html 檔到此處，或直接貼上程式碼..."
+          ></textarea>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            最近變更對照
+            <span class="badge" id="diffBadge">尚無變更</span>
+          </div>
+        </div>
+        <div id="diffBody" class="diff-body">
+          <div class="diff-placeholder">貼上指令後，這裡會顯示每一組移除（紅）與新增（綠）的程式碼。</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const USAGE_GUIDE = [
+      '請只輸出修改指令，不要輸出完整程式碼，也不要加多餘說明。',
+      '所有行數皆以我提供的「原始程式碼行號」為準（從 1 開始，含頭尾），多組指令範圍不可重疊，並請保留正確縮排。',
+      '',
+      '【取代程式碼】',
+      '開始行-結束行',
+      '+++++',
+      '新的程式碼（可多行）',
+      '+++++',
+      '',
+      '【刪除程式碼】兩個 +++++ 中間留空即可：',
+      '開始行-結束行',
+      '+++++',
+      '+++++',
+      '',
+      '單行也可寫成「行號-行號」或只寫「行號」。',
+      '',
+      '【範例】',
+      '4-4',
+      '+++++',
+      '  <title>新標題</title>',
+      '+++++',
+      '',
+      '8-10',
+      '+++++',
+      '+++++'
+    ].join('\n');
+
+    const codeEditor = document.getElementById('codeEditor');
+    const editorPanel = document.getElementById('editorPanel');
+    const gutter = document.getElementById('gutter');
+    const lineCount = document.getElementById('lineCount');
+
+    const cmdInput = document.getElementById('cmdInput');
+    const btnClearCmd = document.getElementById('btnClearCmd');
+
+    const fileInput = document.getElementById('fileInput');
+    const fileNameBadge = document.getElementById('fileNameBadge');
+
+    const btnUndo = document.getElementById('btnUndo');
+    const btnRedo = document.getElementById('btnRedo');
+
+    const statusMsg = document.getElementById('statusMsg');
+    const diffBody = document.getElementById('diffBody');
+    const diffBadge = document.getElementById('diffBadge');
+
+    let currentFileName = '';
+    const undoStack = [];
+    const redoStack = [];
+    let inputTimer = null;
+    let suppressNextInput = false;
+
+    function normalizeNL(text) {
+      return text.replace(/\r\n?/g, '\n');
+    }
+
+    function escapeHtml(str) {
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function copyToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return;
+        } catch {
+          // 改用下方相容方式（例如 file:// 環境）
+        }
+      }
+      const helper = document.createElement('textarea');
+      helper.value = text;
+      helper.setAttribute('readonly', '');
+      helper.style.position = 'fixed';
+      helper.style.left = '-9999px';
+      document.body.appendChild(helper);
+      helper.select();
+      document.execCommand('copy');
+      document.body.removeChild(helper);
+    }
+
+    function setFileName(name) {
+      currentFileName = name || '';
+      if (currentFileName) {
+        fileNameBadge.textContent = currentFileName;
+        fileNameBadge.style.display = 'inline-block';
+      } else {
+        fileNameBadge.textContent = '';
+        fileNameBadge.style.display = 'none';
+      }
+    }
+
+    function updateCmdClearBtn() {
+      btnClearCmd.classList.toggle('show', cmdInput.value.length > 0);
+    }
+
+    function updateGutter() {
+      const value = normalizeNL(codeEditor.value);
+      const count = value === '' ? 0 : value.split('\n').length;
+      const displayCount = Math.max(count, 1);
+
+      const nums = [];
+      for (let i = 1; i <= displayCount; i++) {
+        nums.push(i);
+      }
+      gutter.textContent = nums.join('\n');
+      gutter.style.minWidth = `${Math.max(48, String(displayCount).length * 9 + 20)}px`;
+      gutter.scrollTop = codeEditor.scrollTop;
+      lineCount.textContent = `${count} 行`;
+    }
+
+    function updateHistoryButtons() {
+      btnUndo.disabled = undoStack.length === 0;
+      btnUndo.textContent = undoStack.length > 0 ? `復原 (${undoStack.length})` : '復原';
+      btnRedo.disabled = redoStack.length === 0;
+      btnRedo.textContent = redoStack.length > 0 ? `重做 (${redoStack.length})` : '重做';
+    }
+
+    function showStatus(msg, type = 'ok') {
+      statusMsg.textContent = msg;
+      statusMsg.className = `status show ${type}`;
+    }
+
+    function hideStatus() {
+      statusMsg.className = 'status';
+      statusMsg.textContent = '';
+    }
+
+    /**
+     * 解析指令：
+     * x-x \n +++++ \n 程式 \n +++++  (取代)
+     * x-x \n +++++ \n +++++          (刪除)
+     */
+    function parseCommands(inputText) {
+      const lines = normalizeNL(inputText).split('\n');
+      const commands = [];
+      let i = 0;
+
+      while (i < lines.length) {
+        const trimmed = lines[i].trim();
+        if (trimmed === '') {
+          i++;
+          continue;
+        }
+
+        const match = trimmed.match(/^(\d+)\s*(?:[-–—~～]\s*(\d+))?$/);
+        if (!match) {
+          throw new Error(`指令第 ${i + 1} 行格式錯誤：「${lines[i]}」。應為「開始行-結束行」（例如：5-8）`);
+        }
+
+        const start = parseInt(match[1], 10);
+        const end = match[2] !== undefined ? parseInt(match[2], 10) : start;
+
+        if (start < 1) {
+          throw new Error(`指令第 ${i + 1} 行：行數必須從 1 開始`);
+        }
+        if (end < start) {
+          throw new Error(`指令第 ${i + 1} 行：結束行 (${end}) 不能小於開始行 (${start})`);
+        }
+
+        i++;
+        if (i >= lines.length || lines[i].trim() !== '+++++') {
+          throw new Error(`「${start}-${end}」下方找不到開頭分隔線「+++++」`);
+        }
+
+        i++;
+        const codeLines = [];
+        let closed = false;
+
+        while (i < lines.length) {
+          if (lines[i].trim() === '+++++') {
+            closed = true;
+            i++;
+            break;
+          }
+          codeLines.push(lines[i]);
+          i++;
+        }
+
+        if (!closed) {
+          throw new Error(`行數 ${start}-${end} 的指令區塊缺少結尾「+++++」`);
+        }
+
+        const type = codeLines.length === 0 ? 'delete' : 'replace';
+        commands.push({ type, start, end, codeLines });
+      }
+
+      if (commands.length === 0) {
+        throw new Error('找不到有效的取代指令。');
+      }
+
+      return commands;
+    }
+
+    function renderDiff(changes) {
+      const sorted = [...changes].sort((a, b) => a.start - b.start);
+      let html = '';
+
+      for (const ch of sorted) {
+        const rangeLabel = ch.start === ch.end ? `第 ${ch.start} 行` : `第 ${ch.start}–${ch.end} 行`;
+        const isDelete = ch.type === 'delete';
+        const headText = isDelete
+          ? `${rangeLabel} · 刪除（−${ch.removed.length}）`
+          : `${rangeLabel} · 取代（−${ch.removed.length} / ＋${ch.added.length}）`;
+
+        html += `<div class="diff-block">`;
+        html += `<div class="diff-head${isDelete ? ' is-delete' : ''}">${headText}</div>`;
+        for (const line of ch.removed) {
+          html += `<div class="diff-line diff-del">- ${escapeHtml(line)}</div>`;
+        }
+        if (ch.added.length === 0) {
+          html += `<div class="diff-empty">（已刪除此範圍行數）</div>`;
+        } else {
+          for (const line of ch.added) {
+            html += `<div class="diff-line diff-add">+ ${escapeHtml(line)}</div>`;
+          }
+        }
+        html += `</div>`;
+      }
+
+      diffBody.innerHTML = html;
+      diffBody.scrollTop = 0;
+      diffBadge.textContent = `${changes.length} 組`;
+    }
+
+    function resetDiff() {
+      diffBadge.textContent = '尚無變更';
+      diffBody.innerHTML = '<div class="diff-placeholder">貼上指令後，這裡會顯示每一組移除（紅）與新增（綠）的程式碼。</div>';
+    }
+
+    function applyCommands({ showErrors = true } = {}) {
+      const cmdText = cmdInput.value;
+      if (cmdText.trim() === '') return false;
+
+      const rawCode = normalizeNL(codeEditor.value);
+      const codeLines = rawCode === '' ? [] : rawCode.split('\n');
+
+      if (codeLines.length === 0) {
+        if (showErrors) showStatus('請先載入或貼上 HTML 程式碼。', 'err');
+        return false;
+      }
+
+      let commands;
+      try {
+        commands = parseCommands(cmdText);
+      } catch (err) {
+        if (showErrors) showStatus(err.message, 'err');
+        return false;
+      }
+
+      const sortedAsc = [...commands].sort((a, b) => a.start - b.start);
+      for (let i = 0; i < sortedAsc.length; i++) {
+        const cmd = sortedAsc[i];
+        if (cmd.end > codeLines.length) {
+          if (showErrors) {
+            showStatus(
+              `範圍 ${cmd.start}-${cmd.end} 超出總行數（目前共 ${codeLines.length} 行）。`,
+              'err'
+            );
+          }
+          return false;
+        }
+        if (i > 0 && cmd.start <= sortedAsc[i - 1].end) {
+          const prev = sortedAsc[i - 1];
+          if (showErrors) {
+            showStatus(
+              `指令範圍重疊：${prev.start}-${prev.end} 與 ${cmd.start}-${cmd.end}。`,
+              'err'
+            );
+          }
+          return false;
+        }
+      }
+
+      undoStack.push(codeEditor.value);
+      redoStack.length = 0;
+      updateHistoryButtons();
+
+      const workLines = [...codeLines];
+      const sortedDesc = [...commands].sort((a, b) => b.start - a.start);
+      const changes = [];
+      let replaceCount = 0;
+      let deleteCount = 0;
+
+      for (const cmd of sortedDesc) {
+        const removed = workLines.slice(cmd.start - 1, cmd.end);
+        workLines.splice(cmd.start - 1, cmd.end - cmd.start + 1, ...cmd.codeLines);
+        if (cmd.type === 'delete') deleteCount++;
+        else replaceCount++;
+        changes.push({
+          type: cmd.type,
+          start: cmd.start,
+          end: cmd.end,
+          removed,
+          added: cmd.codeLines
+        });
+      }
+
+      const prevScroll = codeEditor.scrollTop;
+      codeEditor.value = workLines.join('\n');
+      updateGutter();
+      codeEditor.scrollTop = prevScroll;
+      gutter.scrollTop = prevScroll;
+
+      renderDiff(changes);
+      cmdInput.value = '';
+      updateCmdClearBtn();
+
+      const parts = [];
+      if (replaceCount > 0) parts.push(`取代 ${replaceCount}`);
+      if (deleteCount > 0) parts.push(`刪除 ${deleteCount}`);
+      const summary = sortedAsc
+        .map(c => (c.start === c.end ? `${c.start}` : `${c.start}–${c.end}`))
+        .join('、');
+
+      showStatus(
+        `已自動套用 ${commands.length} 組指令（${parts.join('、')}｜第 ${summary} 行），目前共 ${workLines.length} 行。`,
+        'ok'
+      );
+      return true;
+    }
+
+    // 一鍵複製使用說明
+    document.getElementById('btnCopyGuide').addEventListener('click', async () => {
+      await copyToClipboard(USAGE_GUIDE);
+      showStatus('已複製使用說明到剪貼簿，可直接貼給 AI 使用。', 'ok');
+    });
+
+    // 載入 HTML 檔案
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        if (codeEditor.value !== '') {
+          undoStack.push(codeEditor.value);
+          redoStack.length = 0;
+          updateHistoryButtons();
+        }
+        codeEditor.value = normalizeNL(String(e.target.result || ''));
+        setFileName(file.name);
+        updateGutter();
+        showStatus(`已載入「${file.name}」，現在可直接貼上指令。`, 'ok');
+      };
+      reader.onerror = () => {
+        showStatus('讀取檔案失敗，請確認檔案是否為文字格式 HTML。', 'err');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    document.getElementById('btnLoadHtml').addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      loadFile(file);
+      fileInput.value = '';
+    });
+
+    // 拖曳檔案至程式碼區載入
+    editorPanel.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      editorPanel.classList.add('drag-over');
+    });
+
+    editorPanel.addEventListener('dragleave', (e) => {
+      if (!editorPanel.contains(e.relatedTarget)) {
+        editorPanel.classList.remove('drag-over');
+      }
+    });
+
+    editorPanel.addEventListener('drop', (e) => {
+      e.preventDefault();
+      editorPanel.classList.remove('drag-over');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) loadFile(file);
+    });
+
+    // 下載 HTML
+    document.getElementById('btnDownloadHtml').addEventListener('click', () => {
+      if (!codeEditor.value) {
+        showStatus('目前沒有程式碼可下載。', 'err');
+        return;
+      }
+      const blob = new Blob([codeEditor.value], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = currentFileName || 'index.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showStatus(`已下載「${a.download}」。`, 'ok');
+    });
+
+    // 行號同步
+    codeEditor.addEventListener('input', updateGutter);
+    codeEditor.addEventListener('scroll', () => { gutter.scrollTop = codeEditor.scrollTop; });
+
+    // 指令貼上 → 立即自動執行
+    cmdInput.addEventListener('paste', () => {
+      clearTimeout(inputTimer);
+      suppressNextInput = true;
+      setTimeout(() => {
+        suppressNextInput = false;
+        updateCmdClearBtn();
+        applyCommands({ showErrors: true });
+      }, 0);
+    });
+
+    // 手動輸入指令 → 停頓後自動偵測並套用
+    cmdInput.addEventListener('input', () => {
+      updateCmdClearBtn();
+      if (suppressNextInput) return;
+      clearTimeout(inputTimer);
+      if (cmdInput.value.trim() === '') {
+        hideStatus();
+        return;
+      }
+      inputTimer = setTimeout(() => {
+        applyCommands({ showErrors: false });
+      }, 350);
+    });
+
+    // Esc 清空指令列 / Ctrl+Enter 立即檢查並顯示錯誤
+    cmdInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        cmdInput.value = '';
+        updateCmdClearBtn();
+        hideStatus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(inputTimer);
+        applyCommands({ showErrors: true });
+      }
+    });
+
+    btnClearCmd.addEventListener('click', () => {
+      clearTimeout(inputTimer);
+      cmdInput.value = '';
+      updateCmdClearBtn();
+      hideStatus();
+      cmdInput.focus();
+    });
+
+    // 復原 / 重做
+    btnUndo.addEventListener('click', () => {
+      if (undoStack.length === 0) return;
+      redoStack.push(codeEditor.value);
+      codeEditor.value = undoStack.pop();
+      updateGutter();
+      updateHistoryButtons();
+      showStatus('已復原至上一步。', 'ok');
+    });
+
+    btnRedo.addEventListener('click', () => {
+      if (redoStack.length === 0) return;
+      undoStack.push(codeEditor.value);
+      codeEditor.value = redoStack.pop();
+      updateGutter();
+      updateHistoryButtons();
+      showStatus('已重做修改。', 'ok');
+    });
+
+    // 複製程式碼
+    document.getElementById('btnCopy').addEventListener('click', async () => {
+      if (!codeEditor.value) {
+        showStatus('目前沒有程式碼可複製。', 'err');
+        return;
+      }
+      await copyToClipboard(codeEditor.value);
+      showStatus('已複製程式碼到剪貼簿。', 'ok');
+    });
+
+    // 清空程式碼
+    document.getElementById('btnClearCode').addEventListener('click', () => {
+      if (codeEditor.value) {
+        undoStack.push(codeEditor.value);
+        redoStack.length = 0;
+        updateHistoryButtons();
+      }
+      codeEditor.value = '';
+      setFileName('');
+      updateGutter();
+    });
+
+    // 全部清空
+    document.getElementById('btnClearAll').addEventListener('click', () => {
+      clearTimeout(inputTimer);
+      codeEditor.value = '';
+      cmdInput.value = '';
+      setFileName('');
+      undoStack.length = 0;
+      redoStack.length = 0;
+      updateHistoryButtons();
+      updateCmdClearBtn();
+      updateGutter();
+      hideStatus();
+      resetDiff();
+    });
+
+    // 範例：示範取代與空 +++++ 刪除
+    document.getElementById('btnLoadSample').addEventListener('click', () => {
+      if (codeEditor.value) {
+        undoStack.push(codeEditor.value);
+        redoStack.length = 0;
+        updateHistoryButtons();
+      }
+      codeEditor.value = [
+        '<!DOCTYPE html>',
+        '<html lang="zh-Hant">',
+        '<head>',
+        '  <title>舊標題</title>',
+        '</head>',
+        '<body>',
+        '  <h1>歡迎來到我的網站</h1>',
+        '  <p>第一段舊文字</p>',
+        '  <p>第二段（會被刪除）</p>',
+        '  <footer>© 2027</footer>',
+        '</body>',
+        '</html>'
+      ].join('\n');
+      setFileName('sample.html');
+      updateGutter();
+
+      cmdInput.value = [
+        '4-4',
+        '+++++',
+        '  <title>全新網站標題</title>',
+        '+++++',
+        '',
+        '9-9',
+        '+++++',
+        '+++++'
+      ].join('\n');
+      updateCmdClearBtn();
+      applyCommands({ showErrors: true });
+    });
+
+    updateGutter();
+    updateHistoryButtons();
+    updateCmdClearBtn();
+  </script>
+</body>
+</html>
